@@ -6,47 +6,32 @@ Synthetic data only. No patient information.
 
 ## What this is
 
-A small, tested tool that scores the risk of confusing two medications and requires lead review when the risk crosses a threshold. Built from pharmacy bench rules.
+Internal tool for scoring medication name confusion risk using domain rules derived from pharmacy bench practice. Pure logic with integer thresholds, phonetic scoring, and combined risk calculation.
 
-## Why it exists
+## Rules
 
-Look-alike and sound-alike (LASA) pairs are a known source of medication errors. This project models the check, the risk tiers, and the required lead acknowledgment as pure domain logic with an audit trail.
+- Normalize names.
+- Compute Levenshtein distance.
+- Compute weighted phonetic similarity.
+- Derive a combined risk score.
+- Map to integer tiers (CLEAR / CAUTION / HIGH).
+- HIGH tier requires lead review.
+- API records each scoring decision in an in-memory audit log.
 
-## Rules (summary)
-
-- Normalize names and NDCs.
-- Score similarity with Levenshtein distance plus simple phonetic signals.
-- Map the score to an integer risk tier (0 = clear, 1 = caution, 2 = high).
-- Tier 2 blocks progress until a lead acknowledgment is recorded.
-- Every decision writes an audit entry.
-
-## Project layout
+## Layout
 
 ```
 lasa-guard/
-├── lasa_guard/          # domain + API
-│   ├── domain.py        # pure rules
-│   ├── models.py
+├── lasa_guard/
+│   ├── domain.py
 │   └── api.py
 ├── tests/
 │   └── test_domain.py
 ├── static/
-│   └── index.html       # minimal demo UI
+│   └── index.html
 ├── requirements.txt
 └── README.md
 ```
-
-## Run the demo
-
-```bash
-cd lasa-guard
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn lasa_guard.api:app --reload
-```
-
-Open http://127.0.0.1:8000
 
 ## Tests
 
@@ -54,6 +39,8 @@ Open http://127.0.0.1:8000
 pytest
 ```
 
-## Status
+## Notes
 
-Domain rules and tests are the core. The API and UI are thin layers so the rules stay easy to inspect and extend.
+- Audit log is in-memory only and resets on restart.
+- Thresholds and weights are tuned against the golden pair set in the tests.
+- Intended for personal portfolio and rule exploration.

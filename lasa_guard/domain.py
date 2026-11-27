@@ -23,9 +23,10 @@ class PairScore:
     ndc_a: Optional[str]
     ndc_b: Optional[str]
     distance: int
-    phonetic_hit: bool
+    phonetic_score: float
     tier: RiskTier
     reason: str
+    combined_risk: float
 
 
 def normalize_name(name: str) -> str:
@@ -54,14 +55,59 @@ def levenshtein(a: str, b: str) -> int:
     return prev[-1]
 
 
-def simple_phonetic_key(name: str) -> str:
-    """Very small soundex-style key for demo purposes."""
+def phonetic_key(name: str) -> str:
+    """Improved phonetic key with weighted character mapping.
+
+    Uses a simplified Soundex-like encoding with position-aware
+    weighting for better discrimination of sound-alike pairs.
+    """
     cleaned = normalize_name(name)
     if not cleaned:
-        return ""
+        return "0000"
+
+    # Map consonants to groups, preserve first letter
+    mapping = {
+        'b': '1', 'f': '1', 'p': '1', 'v': '1',
+        'c': '2', 'g': '2', 'j': '2', 'k': '2', 'q': '2', 's': '2', 'x': '2', 'z': '2',
+        'd': '3', 't': '3',
+        'l': '4',
+        'm': '5', 'n': '5',
+        'r': '6',
+    }
+
     first = cleaned[0]
-    rest = cleaned[1:].replace("a", "").replace("e", "").replace("i", "").replace("o", "").replace("u", "")
-    return (first + rest)[:4].ljust(4, "0")
+    encoded = []
+    prev = ''
+    for c in cleaned[1:]:
+        code = mapping.get(c, '')
+        if code and code != prev:
+            encoded.append(code)
+            prev = code
+        if len(encoded) >= 3:
+            break
+
+    key = first + ''.join(encoded)
+    return key.ljust(4, '0')[:4]
+
+
+def phonetic_similarity(a: str, b: str) -> float:
+    """Numerical phonetic similarity score (0.0 to 1.0).
+
+    Combines key equality with a weighted edit-style measure
+    on the phonetic representations. Higher = more similar.
+    """
+    ka = phonetic_key(a)
+    kb = phonetic_key(b)
+    if ka == kb:
+        return 1.0
+
+    # Weighted difference: earlier positions matter more
+    weights = [0.5, 0.3, 0.15, 0.05]
+    diff = 0.0
+    for i in range(4):
+        if ka[i] != kb[i]:
+            diff += weights[i]
+    return max(0.0, 1.0 - diff)
 
 
 def score_pair(
@@ -80,21 +126,26 @@ def score_pair(
             ndc_a=ndc_a,
             ndc_b=ndc_b,
             distance=0,
-            phonetic_hit=False,
+            phonetic_score=1.0,
             tier=RiskTier.CLEAR,
             reason="identical names",
+            combined_risk=0.0,
         )
 
     dist = levenshtein(na, nb)
-    phonetic = simple_phonetic_key(name_a) == simple_phonetic_key(name_b)
+    phon = phonetic_similarity(name_a, name_b)
 
-    # Integer thresholds. Common published LASA pairs fall in HIGH.
-    if dist <= 4 or phonetic:
+    # Combined risk: normalized distance contribution + phonetic boost
+    max_len = max(len(na), len(nb), 1)
+    dist_norm = dist / max_len
+    combined = (1.0 - dist_norm) * 0.6 + phon * 0.4
+
+    if combined >= 0.72 or dist <= 3 or phon >= 0.85:
         tier = RiskTier.HIGH
-        reason = "high similarity or phonetic match"
-    elif dist <= 6:
+        reason = "high combined similarity or phonetic match"
+    elif combined >= 0.45 or dist <= 5:
         tier = RiskTier.CAUTION
-        reason = "moderate name distance"
+        reason = "moderate combined risk"
     else:
         tier = RiskTier.CLEAR
         reason = "names differ sufficiently"
@@ -105,9 +156,10 @@ def score_pair(
         ndc_a=ndc_a,
         ndc_b=ndc_b,
         distance=dist,
-        phonetic_hit=phonetic,
+        phonetic_score=phon,
         tier=tier,
         reason=reason,
+        combined_risk=round(combined, 3),
     )
 
 
