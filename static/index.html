@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>LASA Guard</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+    input { width: 100%; padding: 0.5rem; margin: 0.25rem 0 1rem; box-sizing: border-box; }
+    button { padding: 0.5rem 1rem; }
+    .result { margin-top: 1.5rem; padding: 1rem; border-radius: 6px; }
+    .CLEAR { background: #e8f5e9; }
+    .CAUTION { background: #fff8e1; }
+    .HIGH { background: #ffebee; }
+    .muted { color: #666; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <h1>LASA Guard</h1>
+  <p class="muted">Synthetic look-alike / sound-alike risk scorer. No patient data.</p>
+
+  <label>Medication A<br><input id="a" value="hydralazine" /></label>
+  <label>Medication B<br><input id="b" value="hydroxyzine" /></label>
+  <button onclick="score()">Score pair</button>
+
+  <div id="out"></div>
+
+  <script>
+    async function score() {
+      const a = document.getElementById("a").value;
+      const b = document.getElementById("b").value;
+      const res = await fetch("/score", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name_a: a, name_b: b }),
+      });
+      const data = await res.json();
+      const el = document.getElementById("out");
+      el.className = "result " + data.tier_name;
+      el.innerHTML = `
+        <strong>${data.tier_name}</strong> (tier ${data.tier})<br>
+        Distance: ${data.distance}<br>
+        Phonetic hit: ${data.phonetic_hit}<br>
+        Reason: ${data.reason}<br>
+        Requires lead review: ${data.requires_lead_review}
+      `;
+    }
+  </script>
+</body>
+</html>
